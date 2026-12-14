@@ -17,9 +17,10 @@
         .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 
         @media print {
-            body > * { display: none !important; }
-            #print-container, #print-container * { display: block !important; visibility: visible !important; }
+            body > *:not(#print-container) { display: none !important; }
             #print-container {
+                display: block !important;
+                visibility: visible !important;
                 position: absolute;
                 left: 0;
                 top: 0;
@@ -28,11 +29,11 @@
                 padding: 10px;
                 background: white;
             }
-            table { width: 100% !important; border-collapse: collapse !important; font-size: 10px !important; }
-            th, td { border: 1px solid #9ca3af !important; padding: 5px !important; }
+            #print-container table { width: 100% !important; border-collapse: collapse !important; font-size: 10px !important; }
+            #print-container th, #print-container td { border: 1px solid #9ca3af !important; padding: 5px !important; }
             @page {
-                size: A4 landscape;
-                margin: 10mm;
+                size: auto;
+                margin: 8mm;
             }
         }
     </style>
@@ -221,19 +222,22 @@
                 <button onclick="switchManagerTab('reports')" id="tab-btn-reports" class="px-3 py-1.5 text-xs font-bold rounded-lg bg-gray-100 text-gray-700 hover:bg-gray-200 transition whitespace-nowrap">Reports</button>
             </div>
 
-            <div class="flex items-center space-x-1.5 bg-gray-50 p-1 rounded-lg border border-gray-200 text-xs w-full md:w-auto justify-between">
-                <span class="font-bold text-gray-600 px-1 text-[11px]">Filter:</span>
-                <select id="portal-date-filter" onchange="onDateFilterChange()" class="border border-gray-300 rounded px-2 py-0.5 bg-white font-medium outline-none focus:ring-1 focus:ring-amber-500 text-xs">
-                    <option value="today">Today</option>
-                    <option value="yesterday">Yesterday</option>
-                    <option value="last7">Last 7 Days</option>
-                    <option value="thismonth">This Month</option>
-                    <option value="custom">Custom Range</option>
-                </select>
-                <div id="custom-date-inputs" class="hidden flex items-center space-x-1">
-                    <input type="date" id="filter-start-date" onchange="renderManagerDashboard()" class="border border-gray-300 rounded px-1 py-0.5 text-[10px]">
-                    <span>to</span>
-                    <input type="date" id="filter-end-date" onchange="renderManagerDashboard()" class="border border-gray-300 rounded px-1 py-0.5 text-[10px]">
+            <div id="portal-date-filter-wrapper" class="flex flex-wrap items-center gap-1.5 bg-gray-50 p-1.5 rounded-lg border border-gray-200 text-xs w-full md:w-auto justify-between">
+                <div class="flex items-center space-x-1.5">
+                    <span class="font-bold text-gray-600 px-1 text-[11px]">Filter:</span>
+                    <select id="portal-date-filter" onchange="onDateFilterChange()" class="border border-gray-300 rounded px-2 py-1 bg-white font-medium outline-none focus:ring-1 focus:ring-amber-500 text-xs">
+                        <option value="today">Today</option>
+                        <option value="yesterday">Yesterday</option>
+                        <option value="last7">Last 7 Days</option>
+                        <option value="thismonth">This Month</option>
+                        <option value="all">All Time</option>
+                        <option value="custom">Custom Range</option>
+                    </select>
+                </div>
+                <div id="custom-date-inputs" class="hidden flex items-center space-x-1 w-full sm:w-auto justify-end pt-1 sm:pt-0">
+                    <input type="date" id="filter-start-date" onchange="renderManagerDashboard()" class="border border-gray-300 rounded px-1.5 py-1 text-[11px] bg-white">
+                    <span class="text-gray-500 font-semibold">to</span>
+                    <input type="date" id="filter-end-date" onchange="renderManagerDashboard()" class="border border-gray-300 rounded px-1.5 py-1 text-[11px] bg-white">
                 </div>
             </div>
         </div>
@@ -392,14 +396,14 @@
                         <div class="bg-white border border-gray-200 p-4 sm:p-5 rounded-xl shadow-sm space-y-3">
                             <h4 id="report-form-title" class="font-bold text-xs sm:text-sm text-gray-800 border-b pb-2">Sales Summary Report</h4>
                             
-                            <div class="grid grid-cols-2 gap-3 text-xs">
+                            <div id="report-date-range-fields" class="grid grid-cols-2 gap-3 text-xs">
                                 <div>
                                     <label class="font-bold text-gray-600 block mb-1">From Date</label>
-                                    <input type="date" id="report-start-date" class="w-full border border-gray-300 rounded px-2 py-1.5 outline-none focus:ring-1 focus:ring-emerald-500 text-xs">
+                                    <input type="date" id="report-start-date" class="w-full border border-gray-300 rounded px-2 py-1.5 outline-none focus:ring-1 focus:ring-emerald-500 text-xs bg-white">
                                 </div>
                                 <div>
                                     <label class="font-bold text-gray-600 block mb-1">To Date</label>
-                                    <input type="date" id="report-end-date" class="w-full border border-gray-300 rounded px-2 py-1.5 outline-none focus:ring-1 focus:ring-emerald-500 text-xs">
+                                    <input type="date" id="report-end-date" class="w-full border border-gray-300 rounded px-2 py-1.5 outline-none focus:ring-1 focus:ring-emerald-500 text-xs bg-white">
                                 </div>
                             </div>
 
@@ -843,6 +847,10 @@ let selectedPrintFormat = '58mm';
 let activeReportType = 'sales';
 let parsedUploadRows = [];
 
+let grossTotal = 0;
+let discountAmount = 0;
+let netTotalInclusive = 0;
+
 let currentCustomerPoints = 0;
 let pointsRedeemedCount = 0;
 let userRole = 'CASHIER';
@@ -866,17 +874,60 @@ const isValidUUID = (id) => {
     return typeof id === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
 };
 
+// --- CROSS-BROWSER / MOBILE SAFE DATE HELPERS ---
+function getLocalDateInputString(dateObj = new Date()) {
+    const year = dateObj.getFullYear();
+    const month = String(dateObj.getMonth() + 1).padStart(2, '0');
+    const day = String(dateObj.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+}
+
+function parseSaleDate(sale) {
+    // Prefer ISO created_at first because locale strings like DD/MM/YYYY break on iOS Safari
+    if (sale.created_at) {
+        const d = new Date(sale.created_at);
+        if (!isNaN(d.getTime())) return d;
+    }
+    if (sale.timestamp) {
+        const d = new Date(sale.timestamp);
+        if (!isNaN(d.getTime())) return d;
+        // Fallback parser for DD/MM/YYYY format
+        const match = String(sale.timestamp).match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/);
+        if (match) {
+            return new Date(Number(match[3]), Number(match[2]) - 1, Number(match[1]));
+        }
+    }
+    return null;
+}
+
+function parseLocalInputDate(dateStr, endOfDay = false) {
+    if (!dateStr) return null;
+    const parts = dateStr.split('-');
+    if (parts.length !== 3) return null;
+    const year = parseInt(parts[0], 10);
+    const month = parseInt(parts[1], 10) - 1;
+    const day = parseInt(parts[2], 10);
+    if (endOfDay) {
+        return new Date(year, month, day, 23, 59, 59, 999);
+    }
+    return new Date(year, month, day, 0, 0, 0, 0);
+}
+
 window.onload = async () => {
     document.getElementById('startup-pin-modal').classList.remove('hidden');
     await fetchProducts();
     await fetchCustomers();
     await loadSalesHistoryLocal();
     
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = getLocalDateInputString(new Date());
     const startDateElem = document.getElementById('report-start-date');
     const endDateElem = document.getElementById('report-end-date');
+    const dashStartElem = document.getElementById('filter-start-date');
+    const dashEndElem = document.getElementById('filter-end-date');
     if (startDateElem) startDateElem.value = todayStr;
     if (endDateElem) endDateElem.value = todayStr;
+    if (dashStartElem) dashStartElem.value = todayStr;
+    if (dashEndElem) dashEndElem.value = todayStr;
 };
 
 async function submitStartupPin() {
@@ -909,7 +960,7 @@ async function submitStartupPin() {
         } catch (err) {}
     }
 
-    // Local fallback check (0000 removed completely)
+    // Local fallback check
     if (pin === '4321' || pin === '9999') {
         userRole = 'ADMIN';
         currentUser = { id: null, name: 'Owner', role: 'ADMIN' };
@@ -996,7 +1047,6 @@ async function switchUser() {
         } catch (err) {}
     }
 
-    // Local fallback check (0000 removed completely)
     if (pin === '4321' || pin === '9999') {
         userRole = 'ADMIN';
         currentUser = { id: null, name: 'Owner', role: 'ADMIN' };
@@ -1086,6 +1136,18 @@ function populateCategoryDropdown() {
     selectElem.appendChild(newOpt);
 }
 
+function onCategorySelectChange() {
+    const selectElem = document.getElementById('new-prod-category-select');
+    const customInput = document.getElementById('new-prod-category-custom');
+    if (!selectElem || !customInput) return;
+    if (selectElem.value === 'NEW_CATEGORY') {
+        customInput.classList.remove('hidden');
+        customInput.focus();
+    } else {
+        customInput.classList.add('hidden');
+    }
+}
+
 async function openManagerPortal() {
     if (userRole !== 'ADMIN' && userRole !== 'MANAGER') {
         const pin = prompt('Enter Manager/Owner PIN:');
@@ -1111,6 +1173,7 @@ async function openManagerPortal() {
         updateManagerPortalVisibility();
     }
 
+    await loadSalesHistoryLocal();
     document.getElementById('pos-main-container').classList.add('hidden');
     document.getElementById('manager-portal-window').classList.remove('hidden');
     switchManagerTab('dashboard');
@@ -1137,6 +1200,16 @@ function switchManagerTab(tab) {
     document.getElementById('manager-tab-' + tab).classList.remove('hidden');
     document.getElementById('tab-btn-' + tab).className = 'px-3 py-1.5 text-xs font-bold rounded-lg bg-amber-600 text-white transition shadow whitespace-nowrap';
 
+    // Show top date filter only on the Dashboard tab to avoid confusion with the Reports tab date pickers
+    const filterWrapper = document.getElementById('portal-date-filter-wrapper');
+    if (filterWrapper) {
+        if (tab === 'dashboard') {
+            filterWrapper.classList.remove('hidden');
+        } else {
+            filterWrapper.classList.add('hidden');
+        }
+    }
+
     if (tab === 'dashboard') renderManagerDashboard();
     if (tab === 'products') {
         populateCategoryDropdown();
@@ -1150,41 +1223,49 @@ function onDateFilterChange() {
     const customDiv = document.getElementById('custom-date-inputs');
     if (val === 'custom') {
         customDiv.classList.remove('hidden');
+        const startElem = document.getElementById('filter-start-date');
+        const endElem = document.getElementById('filter-end-date');
+        const todayStr = getLocalDateInputString(new Date());
+        if (startElem && !startElem.value) startElem.value = todayStr;
+        if (endElem && !endElem.value) endElem.value = todayStr;
     } else {
         customDiv.classList.add('hidden');
-        renderManagerDashboard();
     }
+    renderManagerDashboard();
 }
 
 function filterSalesByDateRange(sales) {
     const filterType = document.getElementById('portal-date-filter').value;
+    if (filterType === 'all') return sales;
+
     const now = new Date();
+    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
+    const todayEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
     
     return sales.filter(s => {
-        const sDate = new Date(s.timestamp || s.created_at);
-        if (isNaN(sDate)) return true;
+        const sDate = parseSaleDate(s);
+        if (!sDate) return false;
 
         if (filterType === 'today') {
-            return sDate.toDateString() === now.toDateString();
+            return sDate >= todayStart && sDate <= todayEnd;
         } else if (filterType === 'yesterday') {
-            const yest = new Date();
-            yest.setDate(now.getDate() - 1);
-            return sDate.toDateString() === yest.toDateString();
+            const yestStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1, 0, 0, 0, 0);
+            const yestEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1, 23, 59, 59, 999);
+            return sDate >= yestStart && sDate <= yestEnd;
         } else if (filterType === 'last7') {
-            const weekAgo = new Date();
-            weekAgo.setDate(now.getDate() - 7);
-            return sDate >= weekAgo && sDate <= now;
+            const weekAgo = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6, 0, 0, 0, 0);
+            return sDate >= weekAgo && sDate <= todayEnd;
         } else if (filterType === 'thismonth') {
-            return sDate.getMonth() === now.getMonth() && sDate.getFullYear() === now.getFullYear();
+            const monthStart = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0);
+            return sDate >= monthStart && sDate <= todayEnd;
         } else if (filterType === 'custom') {
             const startStr = document.getElementById('filter-start-date').value;
             const endStr = document.getElementById('filter-end-date').value;
-            if (!startStr || !endStr) return true;
-            const start = new Date(startStr);
-            start.setHours(0, 0, 0, 0);
-            const end = new Date(endStr);
-            end.setHours(23, 59, 59, 999);
-            return sDate >= start && sDate <= end;
+            const start = parseLocalInputDate(startStr, false);
+            const end = parseLocalInputDate(endStr, true);
+            if (start && sDate < start) return false;
+            if (end && sDate > end) return false;
+            return true;
         }
         return true;
     });
@@ -1194,7 +1275,7 @@ function renderManagerDashboard() {
     const completedSales = salesHistory.filter(s => s.status !== 'REFUNDED');
     const filteredSales = filterSalesByDateRange(completedSales);
 
-    const totalRev = filteredSales.reduce((acc, s) => acc + s.netTotal, 0);
+    const totalRev = filteredSales.reduce((acc, s) => acc + (Number(s.netTotal) || 0), 0);
     const totalOrdersCount = filteredSales.length;
     const totalStockCount = products.reduce((acc, p) => acc + (p.stock_quantity || 0), 0);
     
@@ -1241,7 +1322,7 @@ function renderManagerDashboard() {
         const cName = s.custName || 'Walk-in Customer';
         if (!customerSalesMap[cName]) customerSalesMap[cName] = { count: 0, total: 0 };
         customerSalesMap[cName].count += 1;
-        customerSalesMap[cName].total += s.netTotal;
+        customerSalesMap[cName].total += (Number(s.netTotal) || 0);
     });
     const sortedCustomers = Object.entries(customerSalesMap).sort((a, b) => b[1].total - a[1].total).slice(0, 5);
 
@@ -1260,12 +1341,16 @@ function renderManagerDashboard() {
 
     const recentList = document.getElementById('dash-recent-sales-list');
     recentList.innerHTML = '';
-    filteredSales.slice(0, 6).forEach(s => {
-        const div = document.createElement('div');
-        div.className = 'flex justify-between items-center py-1';
-        div.innerHTML = `<div><strong class="text-gray-800">${s.receiptId}</strong> <span class="text-gray-400">(${s.custName})</span></div><span class="font-bold text-emerald-700">${formatBHD(s.netTotal)}</span>`;
-        recentList.appendChild(div);
-    });
+    if (filteredSales.length === 0) {
+        recentList.innerHTML = '<p class="text-gray-400 py-2 text-xs">No sales in selected date range.</p>';
+    } else {
+        filteredSales.slice(0, 10).forEach(s => {
+            const div = document.createElement('div');
+            div.className = 'flex justify-between items-center py-1';
+            div.innerHTML = `<div><strong class="text-gray-800">${s.receiptId}</strong> <span class="text-gray-400">(${s.custName})</span></div><span class="font-bold text-emerald-700">${formatBHD(s.netTotal)}</span>`;
+            recentList.appendChild(div);
+        });
+    }
 
     const lowStockList = document.getElementById('dash-low-stock-list');
     lowStockList.innerHTML = '';
@@ -1416,6 +1501,8 @@ async function addNewProductFromManager() {
     document.getElementById('new-prod-cost').value = '';
     document.getElementById('new-prod-retail').value = '';
     document.getElementById('new-prod-stock').value = '';
+    document.getElementById('new-prod-category-custom').value = '';
+    document.getElementById('new-prod-category-custom').classList.add('hidden');
 
     await fetchProducts();
     renderManagerProductList();
@@ -1670,28 +1757,33 @@ function selectReportType(type) {
     document.getElementById('btn-rep-cat-inventory').className = 'w-full text-left px-3 py-2 rounded-lg text-xs font-medium text-gray-600 hover:bg-gray-50 transition';
     document.getElementById('btn-rep-cat-lowstock').className = 'w-full text-left px-3 py-2 rounded-lg text-xs font-medium text-gray-600 hover:bg-gray-50 transition';
 
+    const dateFields = document.getElementById('report-date-range-fields');
+
     if (type === 'sales') {
         document.getElementById('btn-rep-cat-sales').className = 'w-full text-left px-3 py-2 rounded-lg text-xs font-bold bg-emerald-50 text-emerald-800 transition';
         document.getElementById('report-form-title').innerText = 'Sales Summary Report';
+        if (dateFields) dateFields.classList.remove('hidden');
     } else if (type === 'inventory') {
         document.getElementById('btn-rep-cat-inventory').className = 'w-full text-left px-3 py-2 rounded-lg text-xs font-bold bg-emerald-50 text-emerald-800 transition';
         document.getElementById('report-form-title').innerText = 'Inventory Valuation Report';
+        if (dateFields) dateFields.classList.add('hidden');
     } else if (type === 'lowstock') {
         document.getElementById('btn-rep-cat-lowstock').className = 'w-full text-left px-3 py-2 rounded-lg text-xs font-bold bg-emerald-50 text-emerald-800 transition';
         document.getElementById('report-form-title').innerText = 'Low Stock Report';
+        if (dateFields) dateFields.classList.add('hidden');
     }
 }
 
 function filterSalesByCustomDates(sales, startStr, endStr) {
+    const start = parseLocalInputDate(startStr, false);
+    const end = parseLocalInputDate(endStr, true);
+
     return sales.filter(s => {
-        const sDate = new Date(s.timestamp || s.created_at);
-        if (isNaN(sDate)) return true;
-        if (!startStr || !endStr) return true;
-        const start = new Date(startStr);
-        start.setHours(0, 0, 0, 0);
-        const end = new Date(endStr);
-        end.setHours(23, 59, 59, 999);
-        return sDate >= start && sDate <= end;
+        const sDate = parseSaleDate(s);
+        if (!sDate) return false;
+        if (start && sDate < start) return false;
+        if (end && sDate > end) return false;
+        return true;
     });
 }
 
@@ -1711,17 +1803,25 @@ function getActiveReportContentHtml() {
         let sumNetAmount = 0;
 
         filteredSales.forEach(s => {
+            const orderGross = s.items.reduce((acc, it) => acc + (it.price * it.qty), 0);
+            const orderDisc = Number(s.discountAmount) || 0;
+            const payType = s.paymentDetails && s.paymentDetails.type === 'SPLIT'
+                ? `SPLIT (${s.paymentDetails.primary.method}/${s.paymentDetails.secondary.method})`
+                : ((s.paymentDetails && s.paymentDetails.method) ? s.paymentDetails.method : (s.paymentType || 'CASH'));
+
             s.items.forEach(item => {
-                const lineTotal = item.price * item.qty;
-                const taxAmount = lineTotal - (lineTotal / 1.10);
-                const totalAmountExclTax = lineTotal - taxAmount;
-                const payType = (s.paymentDetails && s.paymentDetails.method) ? s.paymentDetails.method : (s.paymentType || 'CASH');
-                const discAmt = s.discountAmount || 0;
+                const rawLineTotal = item.price * item.qty;
+                // Proportionally allocate order-level discount across line items so totals match netTotal
+                const itemShare = orderGross > 0 ? (rawLineTotal / orderGross) : 0;
+                const itemDisc = orderDisc * itemShare;
+                const netLineTotal = Math.max(0, rawLineTotal - itemDisc);
+                const taxAmount = netLineTotal - (netLineTotal / 1.10);
+                const totalAmountExclTax = netLineTotal - taxAmount;
 
                 sumTotalAmount += totalAmountExclTax;
-                sumDiscAmount += discAmt;
+                sumDiscAmount += itemDisc;
                 sumTaxAmount += taxAmount;
-                sumNetAmount += lineTotal;
+                sumNetAmount += netLineTotal;
 
                 rowsHtml += `
                     <tr class="hover:bg-gray-50 border-b border-gray-100">
@@ -1733,9 +1833,9 @@ function getActiveReportContentHtml() {
                         <td style="padding: 6px;">${payType}</td>
                         <td style="padding: 6px; text-align: right;">${totalAmountExclTax.toFixed(3)}</td>
                         <td style="padding: 6px; text-align: center;">0.000</td>
-                        <td style="padding: 6px; text-align: right;">${discAmt.toFixed(3)}</td>
+                        <td style="padding: 6px; text-align: right;">${itemDisc.toFixed(3)}</td>
                         <td style="padding: 6px; text-align: right;">${taxAmount.toFixed(3)}</td>
-                        <td style="padding: 6px; text-align: right; color: #047857; font-weight: bold;">${lineTotal.toFixed(3)}</td>
+                        <td style="padding: 6px; text-align: right; color: #047857; font-weight: bold;">${netLineTotal.toFixed(3)}</td>
                         <td style="padding: 6px; text-align: center;"><span class="bg-emerald-100 text-emerald-800 px-1.5 py-0.5 rounded font-bold text-[9px]">Paid</span></td>
                     </tr>
                 `;
@@ -1743,11 +1843,11 @@ function getActiveReportContentHtml() {
         });
 
         if (filteredSales.length === 0) {
-            rowsHtml = `<tr><td colspan="12" style="text-align: center; padding: 20px; color: #6b7280;">No sales transactions found for date range.</td></tr>`;
+            rowsHtml = `<tr><td colspan="12" style="text-align: center; padding: 20px; color: #6b7280;">No sales transactions found for date range (${startStr || 'All'} to ${endStr || 'All'}).</td></tr>`;
         }
 
         return {
-            title: `Sales Detail Report`,
+            title: `Sales Detail Report (${startStr || 'All'} to ${endStr || 'All'})`,
             html: `
                 <div style="background: white; border-radius: 8px; padding: 12px; font-family: sans-serif;">
                     <div style="text-align: center; margin-bottom: 10px; border-bottom: 2px solid #e5e7eb; padding-bottom: 8px;">
@@ -1756,8 +1856,8 @@ function getActiveReportContentHtml() {
                     </div>
 
                     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; font-size: 10px; background: #f9fafb; padding: 6px 10px; border-radius: 6px;">
-                        <div><strong>From:</strong> ${startStr}</div>
-                        <div><strong>To:</strong> ${endStr}</div>
+                        <div><strong>From:</strong> ${startStr || 'Beginning'}</div>
+                        <div><strong>To:</strong> ${endStr || 'Today'}</div>
                         <div><strong>Printed By:</strong> ${currentUser ? currentUser.name : 'Owner'}</div>
                     </div>
 
@@ -1849,7 +1949,7 @@ function getActiveReportContentHtml() {
                         </tr>
                     </thead>
                     <tbody>
-                        ${low.map(p => `
+                        ${low.length === 0 ? `<tr><td colspan="4" style="text-align:center; padding:16px; color:#6b7280;">No low stock items found.</td></tr>` : low.map(p => `
                             <tr>
                                 <td style="padding:6px;">${p.name}</td>
                                 <td style="padding:6px; text-align:center; color:red; font-weight:bold;">${p.stock_quantity}</td>
@@ -1897,6 +1997,8 @@ function executeExcelActiveReport() {
     const filteredSales = filterSalesByCustomDates(completedSales, startStr, endStr);
 
     let csvRows = [];
+    let fileName = `Sales_Detail_Report_${startStr}_to_${endStr}.csv`;
+
     if (activeReportType === 'sales') {
         csvRows.push(['BARAKAT PERFUMES']);
         csvRows.push(['Sales Detail Report']);
@@ -1915,29 +2017,36 @@ function executeExcelActiveReport() {
             const timeParts = (s.timestamp || '').split(',');
             const orderDate = timeParts[0] ? timeParts[0].trim() : s.timestamp;
             const orderTime = timeParts[1] ? timeParts[1].trim() : '';
+            const orderGross = s.items.reduce((acc, it) => acc + (it.price * it.qty), 0);
+            const orderDisc = Number(s.discountAmount) || 0;
+            const payType = s.paymentDetails && s.paymentDetails.type === 'SPLIT'
+                ? `SPLIT (${s.paymentDetails.primary.method}/${s.paymentDetails.secondary.method})`
+                : ((s.paymentDetails && s.paymentDetails.method) ? s.paymentDetails.method : (s.paymentType || 'CASH'));
 
             s.items.forEach(item => {
-                const lineTotal = item.price * item.qty;
-                const taxAmount = lineTotal - (lineTotal / 1.10);
-                const subtotalExclTax = lineTotal - taxAmount;
-                const discAmt = s.discountAmount || 0;
-                const payType = (s.paymentDetails && s.paymentDetails.method) ? s.paymentDetails.method : (s.paymentType || 'CASH');
+                const rawLineTotal = item.price * item.qty;
+                const itemShare = orderGross > 0 ? (rawLineTotal / orderGross) : 0;
+                const itemDisc = orderDisc * itemShare;
+                const netLineTotal = Math.max(0, rawLineTotal - itemDisc);
+                const taxAmount = netLineTotal - (netLineTotal / 1.10);
+                const subtotalExclTax = netLineTotal - taxAmount;
 
                 sumSubtotal += subtotalExclTax;
-                sumDiscount += discAmt;
+                sumDiscount += itemDisc;
                 sumTax += taxAmount;
-                sumNet += lineTotal;
+                sumNet += netLineTotal;
 
                 csvRows.push([
                     sr++, `"${s.receiptId}"`, '"BARAKAT PERFUMES"', `"${orderDate}"`, `"${orderTime}"`, '"Store Retail"',
                     `"${item.name.replace(/"/g, '""')}"`, `"${payType}"`,
-                    subtotalExclTax.toFixed(3), discAmt.toFixed(3), taxAmount.toFixed(3), lineTotal.toFixed(3), '"Paid"'
+                    subtotalExclTax.toFixed(3), itemDisc.toFixed(3), taxAmount.toFixed(3), netLineTotal.toFixed(3), '"Paid"'
                 ]);
             });
         });
         csvRows.push([]);
         csvRows.push(['TOTALS', '', '', '', '', '', '', '', sumSubtotal.toFixed(3), sumDiscount.toFixed(3), sumTax.toFixed(3), sumNet.toFixed(3), '']);
     } else if (activeReportType === 'inventory') {
+        fileName = `Inventory_Valuation_Report_${getLocalDateInputString()}.csv`;
         csvRows.push(['BARAKAT PERFUMES - Inventory Valuation Report']);
         csvRows.push([`Print Date: "${new Date().toLocaleDateString('en-GB')}"`]);
         csvRows.push([]);
@@ -1946,6 +2055,7 @@ function executeExcelActiveReport() {
             csvRows.push([`"${p.name.replace(/"/g, '""')}"`, `"${p.category || 'Perfumes'}"`, p.stock_quantity, (p.cost_price || 0).toFixed(3), p.retail_price.toFixed(3), (p.retail_price * p.stock_quantity).toFixed(3)]);
         });
     } else {
+        fileName = `Low_Stock_Report_${getLocalDateInputString()}.csv`;
         csvRows.push(['BARAKAT PERFUMES - Low Stock Alert Report']);
         csvRows.push([`Print Date: "${new Date().toLocaleDateString('en-GB')}"`]);
         csvRows.push([]);
@@ -1959,7 +2069,7 @@ function executeExcelActiveReport() {
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const link = document.createElement("a");
     link.setAttribute("href", URL.createObjectURL(blob));
-    link.setAttribute("download", `Sales_Detail_Report_${startStr}_to_${endStr}.csv`);
+    link.setAttribute("download", fileName);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -2367,7 +2477,6 @@ async function saveItemChanges(id) {
         }
 
         if (supabaseClient && isValidUUID(id)) {
-            // Added explicit error checking to catch database rejection
             const { error } = await supabaseClient.from("products").update(updateData).eq("id", id);
             if (error) {
                 alert("Database update failed: " + error.message);
@@ -2387,8 +2496,9 @@ async function saveItemChanges(id) {
     }
 }
         
-function openSalesHistoryModal() {
+async function openSalesHistoryModal() {
     document.getElementById('sales-history-modal').classList.remove('hidden');
+    await loadSalesHistoryLocal();
     renderSalesHistory();
 }
 
@@ -2635,7 +2745,6 @@ async function processSale(action) {
     const validCustomerId = (selectedCustomer && isValidUUID(selectedCustomer.id)) ? selectedCustomer.id : null;
     let newDbOrderId = null;
 
-    // Format cart items explicitly to match database JSONB expectations
     const formattedCartItems = cart.map(item => ({
         id: item.id,
         qty: item.qty,
