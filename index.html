@@ -2,6 +2,8 @@
 <html lang="en">
 <head>
     <link rel="manifest" href="manifest.json">
+    <link rel="icon" type="image/png" sizes="512x512" href="PCBH_LOGO-BG.png">
+    <link rel="apple-touch-icon" sizes="192x192" href="icon.jpg">
     <meta name="theme-color" content="#047857">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -431,7 +433,7 @@
             <h3 class="text-xl font-black text-gray-900 tracking-wide">BARAKAT POS</h3>
             <p class="text-xs text-gray-500">Enter your staff or owner PIN to unlock register</p>
             
-            <input type="password" id="startup-pin-input" maxlength="10" placeholder="Enter PIN..." class="w-full border-2 border-gray-300 rounded-xl px-4 py-3 text-center text-xl font-black tracking-widest outline-none focus:border-emerald-600 bg-gray-50">
+            <input type="password" id="startup-pin-input" inputmode="numeric" pattern="[0-9]*" autocomplete="one-time-code" enterkeyhint="done" onkeydown="if(event.key==='Enter'){event.preventDefault();submitStartupPin();}" maxlength="10" placeholder="Enter PIN..." class="w-full border-2 border-gray-300 rounded-xl px-4 py-3 text-center text-xl font-black tracking-widest outline-none focus:border-emerald-600 bg-gray-50">
             
             <button onclick="submitStartupPin()" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3 rounded-xl shadow-lg transition text-sm">
                 Unlock Register
@@ -1154,7 +1156,7 @@ async function openManagerPortal() {
         if (!pin) return;
         
         let authenticated = false;
-        if (pin === '4321' || pin === '9999') {
+        if (pin === '4321' || pin === '9999' || pin === '9632' || pin === '1231') {
             authenticated = true;
             userRole = 'MANAGER';
         } else if (supabaseClient) {
@@ -1638,37 +1640,25 @@ function handleCSVUploadPreview() {
 }
 
 function parseCSVText(text) {
-    const lines = text.split(/\r\n|\n/);
-    if (lines.length < 2) {
-        alert('CSV file empty or invalid.');
-        return;
-    }
-
-    parsedUploadRows = [];
-    for (let i = 1; i < lines.length; i++) {
-        const line = lines[i].trim();
-        if (!line) continue;
-        const cols = line.split(',');
-        if (cols.length >= 6) {
-            const name = cols[0].trim();
-            const sku = cols[1].trim() || ('SKU-' + Math.floor(1000 + Math.random() * 9000));
-            const barcode = cols[2].trim() || null;
-            const category = cols[3].trim() || 'Perfumes';
-            const cost = parseFloat(cols[4]) || 0;
-            const retail = parseFloat(cols[5]) || 0;
-            const stock = parseInt(cols[6]) || 0;
-
-            const existing = products.find(p => (p.sku && p.sku === sku) || (p.name.toLowerCase() === name.toLowerCase()));
-            parsedUploadRows.push({
-                name, sku, barcode, category, cost_price: cost, retail_price: retail, stock_quantity: stock,
-                status: existing ? 'EXISTS' : 'NEW',
-                existingId: existing ? existing.id : null,
-                action: existing ? 'skip' : 'add'
-            });
+    const rows = [];
+    let row = [], cur = '', inQuotes = false;
+    for (let i = 0; i < text.length; i++) {
+        const ch = text[i], next = text[i + 1];
+        if (ch === '"') {
+            if (inQuotes && next === '"') { cur += '"'; i++; }
+            else { inQuotes = !inQuotes; }
+        } else if (ch === ',' && !inQuotes) {
+            row.push(cur.trim()); cur = '';
+        } else if ((ch === '\n' || ch === '\r') && !inQuotes) {
+            if (ch === '\r' && next === '\n') i++;
+            if (cur.length || row.length) { row.push(cur.trim()); rows.push(row); }
+            row = []; cur = '';
+        } else {
+            cur += ch;
         }
     }
-
-    renderUploadComparisonTable();
+    if (cur.length || row.length) { row.push(cur.trim()); rows.push(row); }
+    return rows;
 }
 
 function renderUploadComparisonTable() {
@@ -2406,7 +2396,7 @@ async function authenticateManagerRole() {
         } catch (err) {}
     }
 
-    if (pin === '4321' || pin === '9999') {
+    if (pin === '4321' || pin === '9999' || pin === '9632' || pin === '1231') {
         userRole = 'MANAGER';
         document.getElementById('manager-status-text').innerText = 'View: Manager';
         document.getElementById('btn-unlock-manager').classList.add('hidden');
